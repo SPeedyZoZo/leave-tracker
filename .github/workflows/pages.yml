@@ -1,0 +1,46 @@
+# Publishes the site to GitHub Pages on every push to main.
+# Each deploy gets a build id (the commit) stamped into the app, sw.js and version.json,
+# so open copies of the app can tell a newer version is out and offer to update.
+name: Deploy to Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Build site with a version stamp
+        run: |
+          mkdir _site
+          git ls-files | grep -v -E '^(\.github/|README\.md$)' | xargs -I{} cp --parents {} _site/
+          build="${GITHUB_SHA::12}"
+          sed -i "s/__BUILD__/${build}/g" _site/sw.js _site/js/main.js
+          printf '{"v":"%s"}\n' "$build" > _site/version.json
+          grep -q "$build" _site/js/main.js
+          ls -R _site | head -40
+
+      - uses: actions/configure-pages@v6
+
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: _site
+
+      - id: deployment
+        uses: actions/deploy-pages@v5

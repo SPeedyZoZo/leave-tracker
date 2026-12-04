@@ -26,3 +26,4 @@ To switch sync on (one time, by whoever manages the app):
 - `js/store.js`: encrypted local cache, merge and GitHub sync.
 - `js/views.js`, `js/ui.js`, `js/main.js`: screens, sheets, motion and the passcode screen.
 - `sw.js`: offline support.
+- `.github/workflows/pages.yml`: publishes the site on every push to `main`. It stamps the commit id into `sw.js` and `js/main.js` and writes `version.json`; open copies of the app compare against it and offer "New version ready". Run locally, the id stays `__BUILD__` and the check is off.

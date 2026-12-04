@@ -1,6 +1,10 @@
-import { store, on, loadVault, unlock, resume, sync } from './store.js';
-import { setSpringVars, $, $$, anim, SPRING, haptic, icon, reduced } from './ui.js';
+import { store, on, loadVault, unlock, resume, sync, flush, isRemembered } from './store.js';
+import { setSpringVars, $, $$, anim, SPRING, haptic, icon, reduced, toast } from './ui.js';
 import { renderShell, render, updateSync } from './views.js';
+
+// Replaced with the commit id by the deploy workflow; left as-is when run locally.
+const BUILD = '__BUILD__';
+const STAMPED = !BUILD.startsWith('__');
 
 setSpringVars();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
@@ -111,14 +115,68 @@ function startApp(fromLock) {
   started = true;
   on(what => (what === 'sync' ? updateSync() : render()));
   sync();
+  if (STAMPED) {
+    const prev = localStorage.getItem('do.build');
+    if (prev && prev !== BUILD) setTimeout(() => toast('Days Off has been updated'), 900);
+    localStorage.setItem('do.build', BUILD);
+  }
+  checkForUpdate(true);
   let lastDay = new Date().toDateString();
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) return;
     if (Date.now() - store.lastSync > 15000) sync();
+    checkForUpdate();
     const d = new Date().toDateString();
     if (d !== lastDay) { lastDay = d; render(); }
   });
-  addEventListener('online', () => sync());
+  addEventListener('online', () => { sync(); checkForUpdate(true); });
+}
+
+// ---------- app updates ----------
+// Compares this copy's build id with the newest one on the site and offers a one-tap update.
+let lastCheck = 0, snoozeUntil = 0, updateShown = false;
+async function checkForUpdate(force = false) {
+  if (!STAMPED || updateShown || !navigator.onLine || Date.now() < snoozeUntil) return;
+  if (!force && Date.now() - lastCheck < 60000) return;
+  lastCheck = Date.now();
+  try {
+    const r = await fetch(`version.json?t=${Date.now()}`, { cache: 'no-store' });
+    if (!r.ok) return;
+    const { v } = await r.json();
+    if (v && v !== BUILD) showUpdate();
+  } catch { /* offline or mid-deploy: try again later */ }
+}
+
+function showUpdate() {
+  updateShown = true;
+  const app = $('#app');
+  const bar = document.createElement('div');
+  bar.className = 'update-bar';
+  bar.setAttribute('role', 'status');
+  bar.innerHTML = `<span class="update-txt"><b>New version ready</b><small>${isRemembered() ? 'Your trips stay as they are.' : 'You’ll need your passcode again.'}</small></span>
+    <button class="btn tiny press" data-u="go">Update</button>
+    <button class="icon-btn small" data-u="later" aria-label="Not now">${icon('x')}</button>`;
+  app.append(bar);
+  app.classList.add('has-update');
+  anim(bar, [{ transform: 'translateY(130%)', opacity: 0 }, { transform: 'none', opacity: 1 }], SPRING.sheet);
+  bar.addEventListener('click', async e => {
+    const u = e.target.closest('[data-u]')?.dataset.u;
+    if (u === 'go') {
+      haptic();
+      bar.querySelector('[data-u="go"]').textContent = 'Updating…';
+      await flush();
+      location.reload();
+    }
+    if (u === 'later') {
+      haptic();
+      app.classList.remove('has-update');
+      const a = anim(bar, [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(130%)' }], { duration: 220, easing: 'ease-in' }, { fill: 'forwards' });
+      const gone = () => bar.remove();
+      if (a) a.onfinish = gone; else gone();
+      updateShown = false;
+      snoozeUntil = Date.now() + 10 * 60000; // ask again in ten minutes
+    }
+  });
 }
 
 function revealCards(delay) {

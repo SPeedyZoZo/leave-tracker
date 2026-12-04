@@ -111,6 +111,7 @@ export function merge(a, b) {
 
 let persistTimer;
 export function persist() { clearTimeout(persistTimer); persistTimer = setTimeout(writeCache, 120); }
+export async function flush() { clearTimeout(persistTimer); await writeCache(); }
 async function writeCache() {
   if (!store.key) return;
   const box = await seal(store.key, store.state);

@@ -1,6 +1,6 @@
 // Offline support. App files: network first (so updates land straight away), cache as fallback.
 // Fonts: cache first. GitHub and gov.uk requests are never cached here.
-const VERSION = 'days-off-v1';
+const VERSION = 'days-off-__BUILD__'; // stamped with the commit id on deploy
 const SHELL = [
   './', 'index.html', 'css/app.css', 'manifest.webmanifest', 'vault.json',
   'js/main.js', 'js/store.js', 'js/views.js', 'js/ui.js', 'js/leave.js', 'js/crypto.js',
@@ -32,6 +32,7 @@ self.addEventListener('fetch', e => {
     return;
   }
   if (url.origin !== location.origin) return;
+  if (url.pathname.endsWith('/version.json')) return; // always straight from the network
   e.respondWith((async () => {
     try {
       const res = await fetch(req, { cache: 'no-cache' });
